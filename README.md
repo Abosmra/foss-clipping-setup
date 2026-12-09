@@ -81,12 +81,12 @@ The script in the next step keeps Display Capture on your main monitor automatic
 
 ### 6. Add the clipping script
 
-The script makes the save hotkey put clips into per-game folders, plays a chime the instant you press it (the clip finishes saving in the background), makes `Alt` + `Z` show/hide OBS, keeps the replay buffer on, hides the tray icon, keeps capture on your main monitor, and moves full recordings (the Start Recording button) into the game's folder too.
+The script makes the save hotkey put clips into per-game folders, plays a chime the instant you press it and a short ding once the clip is fully saved, makes `Alt` + `Z` show/hide OBS, keeps the replay buffer on, hides the tray icon, keeps capture on your main monitor, and moves full recordings (the Start Recording button) into the game's folder too.
 
 1. Copy the whole script below, open Notepad, and paste.
 2. **File → Save As**: set "Save as type" to **All files**, name it `clip-folders.lua`, and save it somewhere permanent, e.g. your Documents folder.
 3. In OBS: **Tools → Scripts → +** → pick `clip-folders.lua`.
-4. Optional, in the same window: change the hotkeys (type them, e.g. `F9`, `Shift+F9`, `Ctrl+Alt+C` or `Mouse4`), pick a different **Clips folder**, or change the chime sound. Left empty, the clips folder is your Recording Path.
+4. Optional, in the same window: change the hotkeys (type them, e.g. `F9`, `Shift+F9`, `Ctrl+Alt+C` or `Mouse4`), pick a different **Clips folder**, or change the two sounds (one when you press the hotkey, one when the clip is fully saved; leave either empty for silence). Left empty, the clips folder is your Recording Path.
 
 <details>
 <summary><b>clip-folders.lua</b> (click to expand)</summary>
@@ -150,7 +150,8 @@ local shell32 = ffi.load("shell32")
 local C = ffi.C
 local winmm = ffi.load("winmm")
 local root_setting = "" -- empty = use OBS's own recording folder (Settings > Output)
-local sound = "C:/Windows/Media/Speech On.wav"
+local sound = "C:/Windows/Media/Speech On.wav"   -- plays the moment the hotkey is pressed
+local saved_sound = "C:/Windows/Media/ding.wav"   -- plays when the clip is fully written
 
 -- Where clips go: the folder chosen in the script settings, or OBS's recording path.
 local function clips_root()
@@ -161,13 +162,47 @@ local function clips_root()
 end
 local sound_buf -- keeps the wide string alive while the sound plays async
 
-local function play_sound()
-    if sound == nil or sound == "" then return end
-    local n = C.MultiByteToWideChar(65001, 0, sound, -1, nil, 0)
+-- Length of a .wav file in seconds, read from its header (0 if unknown).
+local function wav_seconds(path)
+    local f = io.open(path, "rb")
+    if not f then return 0 end
+    local d = f:read(4096) or ""
+    f:close()
+    local fmt = d:find("fmt ", 1, true)
+    local data = d:find("data", 1, true)
+    if not fmt or not data or #d < data + 7 or #d < fmt + 19 then return 0 end
+    local function u32(i) local a, b, c, e = d:byte(i, i + 3); return a + b * 256 + c * 65536 + e * 16777216 end
+    local byterate = u32(fmt + 16) -- "fmt " id, chunk size, format+channels, sample rate, then byte rate
+    if byterate == 0 then return 0 end
+    return u32(data + 4) / byterate
+end
+
+local sound_ends_at = 0 -- when the currently playing sound finishes (ns)
+
+local function play_file(path)
+    if path == nil or path == "" then return end
+    local n = C.MultiByteToWideChar(65001, 0, path, -1, nil, 0)
     if n <= 0 then return end
     sound_buf = ffi.new("uint16_t[?]", n)
-    C.MultiByteToWideChar(65001, 0, sound, -1, sound_buf, n)
+    C.MultiByteToWideChar(65001, 0, path, -1, sound_buf, n)
     winmm.PlaySoundW(sound_buf, nil, 0x00020001 + 0x0002) -- SND_FILENAME | SND_ASYNC | SND_NODEFAULT
+    sound_ends_at = obs.os_gettime_ns() + math.floor(wav_seconds(path) * 1e9)
+end
+
+-- Press sound: plays immediately.
+local function play_sound() play_file(sound) end
+
+-- Saved sound: Windows plays one sound at a time, so if the press sound is
+-- still playing, wait for it to finish instead of cutting it off.
+local function play_saved_now()
+    obs.timer_remove(play_saved_now)
+    play_file(saved_sound)
+end
+local function play_saved_sound()
+    if saved_sound == nil or saved_sound == "" then return end
+    local wait_ms = math.floor((sound_ends_at - obs.os_gettime_ns()) / 1e6)
+    print(string.format("[clip-folders] saved sound in %d ms", math.max(wait_ms, 0)))
+    if wait_ms > 20 then obs.timer_add(play_saved_now, wait_ms) else play_saved_now() end
 end
 
 local function wide_to_utf8(buf, len)
@@ -465,7 +500,7 @@ local function on_event(event)
         return
     end
     if event ~= obs.OBS_FRONTEND_EVENT_REPLAY_BUFFER_SAVED then return end
-    if not pending_dir then play_sound() end -- saved some other way: chime now (our hotkey already chimed)
+    play_saved_sound() -- the clip is fully written now
     local src = last_replay_path()
     if not src or src == "" then return end
     if pending_dir and src:gsub("\\", "/"):sub(1, #pending_dir + 1):lower() == (pending_dir .. "/"):lower() then
@@ -560,7 +595,8 @@ function script_properties()
     obs.obs_properties_add_text(p, "save_key", "Save clip hotkey", obs.OBS_TEXT_DEFAULT)
     obs.obs_properties_add_text(p, "show_key", "Show/hide OBS hotkey", obs.OBS_TEXT_DEFAULT)
     obs.obs_properties_add_path(p, "root", "Clips folder (empty = OBS recording path)", obs.OBS_PATH_DIRECTORY, nil, nil)
-    obs.obs_properties_add_path(p, "sound", "Sound when a clip is saved (.wav, empty = none)", obs.OBS_PATH_FILE, "WAV files (*.wav)", "C:/Windows/Media")
+    obs.obs_properties_add_path(p, "sound", "Sound when you press the hotkey (.wav, empty = none)", obs.OBS_PATH_FILE, "WAV files (*.wav)", "C:/Windows/Media")
+    obs.obs_properties_add_path(p, "saved_sound", "Sound when the clip is fully saved (.wav, empty = none)", obs.OBS_PATH_FILE, "WAV files (*.wav)", "C:/Windows/Media")
     return p
 end
 
@@ -569,11 +605,13 @@ function script_defaults(settings)
     obs.obs_data_set_default_string(settings, "show_key", "Alt+Z")
     obs.obs_data_set_default_string(settings, "root", "")
     obs.obs_data_set_default_string(settings, "sound", "C:/Windows/Media/Speech On.wav")
+    obs.obs_data_set_default_string(settings, "saved_sound", "C:/Windows/Media/ding.wav")
 end
 
 function script_update(settings)
     root_setting = obs.obs_data_get_string(settings, "root") or ""
     sound = obs.obs_data_get_string(settings, "sound")
+    saved_sound = obs.obs_data_get_string(settings, "saved_sound")
     save_key_text = obs.obs_data_get_string(settings, "save_key") or ""
     show_key_text = obs.obs_data_get_string(settings, "show_key") or ""
     apply_hotkey(hotkey_id, save_key_text, "Save clip")
