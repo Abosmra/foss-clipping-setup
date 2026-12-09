@@ -86,7 +86,7 @@ The script makes the save hotkey put clips into per-game folders, plays a sound 
 1. Copy the whole script below, open Notepad, and paste.
 2. **File → Save As**: set "Save as type" to **All files**, name it `clip-folders.lua`, and save it somewhere permanent, e.g. your Documents folder.
 3. In OBS: **Tools → Scripts → +** → pick `clip-folders.lua`.
-4. **Recommended: the felt piano sounds.** Download [felt-piano-press.wav](https://github.com/Abosmra/foss-clipping-setup/raw/main/sounds/felt-piano-press.wav) and [felt-piano-saved.wav](https://github.com/Abosmra/foss-clipping-setup/raw/main/sounds/felt-piano-saved.wav) into the same folder as the script. In the script settings, pick `felt-piano-press.wav` for **Sound when you press the hotkey** and `felt-piano-saved.wav` for **Sound when the clip is fully saved**. Press plays one soft F note; saved rolls a gentle C major chord after it, so the pair sounds like *got it… done*. They're quiet, warm and made for this setup (free to use, CC0). Without them, the script uses two Windows sounds.
+4. **Recommended: the felt piano sounds.** Download [felt-piano-press.wav](https://github.com/Abosmra/foss-clipping-setup/raw/main/sounds/felt-piano-press.wav) and [felt-piano-saved.wav](https://github.com/Abosmra/foss-clipping-setup/raw/main/sounds/felt-piano-saved.wav) and save them **in the same folder as `clip-folders.lua`**. The script uses them automatically, no settings needed (if OBS was already open, click the ⟳ reload button in Tools → Scripts). Press plays one soft F note; saved rolls a gentle C major chord after it, so the pair sounds like *got it… done*. They're quiet, warm and free to use (CC0). Without them, the script uses two Windows sounds.
 5. Optional, in the same window: change the hotkeys (type them, e.g. `F9`, `Shift+F9`, `Ctrl+Alt+C` or `Mouse4`), pick a different **Clips folder**, or use any other `.wav` for the two sounds (leave either empty for silence). Left empty, the clips folder is your Recording Path.
 
 <details>
@@ -151,8 +151,16 @@ local shell32 = ffi.load("shell32")
 local C = ffi.C
 local winmm = ffi.load("winmm")
 local root_setting = "" -- empty = use OBS's own recording folder (Settings > Output)
-local sound = "C:/Windows/Media/Speech On.wav"   -- plays the moment the hotkey is pressed
-local saved_sound = "C:/Windows/Media/ding.wav"   -- plays when the clip is fully written
+-- Default sounds: the felt piano pair if its files sit next to this script
+-- (felt-piano-press.wav / felt-piano-saved.wav), otherwise two Windows sounds.
+local function default_sound(file, fallback)
+    local p = script_path() .. file
+    local f = io.open(p, "rb")
+    if f then f:close(); return p end
+    return fallback
+end
+local sound = default_sound("felt-piano-press.wav", "C:/Windows/Media/Speech On.wav") -- plays the moment the hotkey is pressed
+local saved_sound = default_sound("felt-piano-saved.wav", "C:/Windows/Media/ding.wav") -- plays when the clip is fully written
 
 -- Where clips go: the folder chosen in the script settings, or OBS's recording path.
 local function clips_root()
@@ -605,14 +613,15 @@ function script_defaults(settings)
     obs.obs_data_set_default_string(settings, "save_key", "F9")
     obs.obs_data_set_default_string(settings, "show_key", "Alt+Z")
     obs.obs_data_set_default_string(settings, "root", "")
-    obs.obs_data_set_default_string(settings, "sound", "C:/Windows/Media/Speech On.wav")
-    obs.obs_data_set_default_string(settings, "saved_sound", "C:/Windows/Media/ding.wav")
+    obs.obs_data_set_default_string(settings, "sound", default_sound("felt-piano-press.wav", "C:/Windows/Media/Speech On.wav"))
+    obs.obs_data_set_default_string(settings, "saved_sound", default_sound("felt-piano-saved.wav", "C:/Windows/Media/ding.wav"))
 end
 
 function script_update(settings)
     root_setting = obs.obs_data_get_string(settings, "root") or ""
     sound = obs.obs_data_get_string(settings, "sound")
     saved_sound = obs.obs_data_get_string(settings, "saved_sound")
+    print("[clip-folders] sounds: press=" .. (sound ~= "" and sound or "(none)") .. "  saved=" .. (saved_sound ~= "" and saved_sound or "(none)"))
     save_key_text = obs.obs_data_get_string(settings, "save_key") or ""
     show_key_text = obs.obs_data_get_string(settings, "show_key") or ""
     apply_hotkey(hotkey_id, save_key_text, "Save clip")
