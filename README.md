@@ -81,13 +81,13 @@ The script in the next step keeps Display Capture on your main monitor automatic
 
 ### 6. Add the clipping script
 
-The script makes the save hotkey put clips into per-game folders, plays a sound the instant you press it and a second one once the clip is fully saved, makes `Alt` + `Z` show/hide OBS, keeps the replay buffer on, hides the tray icon, keeps capture on your main monitor, and moves full recordings (the Start Recording button) into the game's folder too.
+The script makes the save hotkey put clips into per-game folders, plays a sound right after you press it (0.3 s later, so the sound itself isn't recorded into the clip) and a second one once the clip is fully saved, makes `Alt` + `Z` show/hide OBS, keeps the replay buffer on, hides the tray icon, keeps capture on your main monitor, and moves full recordings (the Start Recording button) into the game's folder too.
 
 1. Copy the whole script below, open Notepad, and paste.
 2. **File → Save As**: set "Save as type" to **All files**, name it `clip-folders.lua`, and save it somewhere permanent, e.g. your Documents folder.
 3. In OBS: **Tools → Scripts → +** → pick `clip-folders.lua`.
 4. **Recommended: the felt piano sounds.** Download [felt-piano-press.wav](https://github.com/Abosmra/foss-clipping-setup/raw/main/sounds/felt-piano-press.wav) and [felt-piano-saved.wav](https://github.com/Abosmra/foss-clipping-setup/raw/main/sounds/felt-piano-saved.wav) and save them **in the same folder as `clip-folders.lua`**. The script uses them automatically, no settings needed (if OBS was already open, click the ⟳ reload button in Tools → Scripts). Press plays one soft F note; saved rolls a gentle C major chord after it, so the pair sounds like *got it… done*. They're quiet, warm and free to use (CC0). Without them, the script uses two Windows sounds.
-5. Optional, in the same window: change the hotkeys (type them, e.g. `F9`, `Shift+F9`, `Ctrl+Alt+C` or `Mouse4`), pick a different **Clips folder**, or use any other `.wav` for the two sounds (leave either empty for silence). Left empty, the clips folder is your Recording Path.
+5. Optional, in the same window: change the hotkeys (type them, e.g. `F9`, `Shift+F9`, `Ctrl+Alt+C` or `Mouse4`), pick a different **Clips folder**, use any other `.wav` for the two sounds (leave either empty for silence), or change the **Press sound delay** (default 300 ms; lower feels snappier, but below about 250 ms the sound can end up at the very end of your clip). Left empty, the clips folder is your Recording Path.
 
 <details>
 <summary><b>clip-folders.lua</b> (click to expand)</summary>
@@ -198,20 +198,40 @@ local function play_file(path)
     sound_ends_at = obs.os_gettime_ns() + math.floor(wav_seconds(path) * 1e9)
 end
 
--- Press sound: plays immediately.
-local function play_sound() play_file(sound) end
-
 -- Saved sound: Windows plays one sound at a time, so if the press sound is
 -- still playing, wait for it to finish instead of cutting it off.
+local press_pending = false -- the press sound is scheduled but hasn't played yet
+local saved_waiting = false -- the clip finished saving before the press sound played
+local press_delay_ms = 300  -- delay so the press sound lands after the clip's cut-off point
+
 local function play_saved_now()
     obs.timer_remove(play_saved_now)
     play_file(saved_sound)
 end
-local function play_saved_sound()
-    if saved_sound == nil or saved_sound == "" then return end
+local function schedule_saved()
     local wait_ms = math.floor((sound_ends_at - obs.os_gettime_ns()) / 1e6)
     print(string.format("[clip-folders] saved sound in %d ms", math.max(wait_ms, 0)))
     if wait_ms > 20 then obs.timer_add(play_saved_now, wait_ms) else play_saved_now() end
+end
+local function play_saved_sound()
+    if saved_sound == nil or saved_sound == "" then return end
+    if press_pending then saved_waiting = true; return end -- play it right after the press sound
+    schedule_saved()
+end
+
+-- Press sound: played a moment after the key, so it isn't recorded into the
+-- end of the clip it confirms (the clip's audio runs a little past the key press).
+local function play_press_now()
+    obs.timer_remove(play_press_now)
+    press_pending = false
+    play_file(sound)
+    if saved_waiting then saved_waiting = false; schedule_saved() end
+end
+local function play_sound()
+    if sound == nil or sound == "" then return end
+    if press_delay_ms <= 0 then play_press_now(); return end
+    press_pending = true
+    obs.timer_add(play_press_now, press_delay_ms)
 end
 
 local function wide_to_utf8(buf, len)
@@ -606,6 +626,7 @@ function script_properties()
     obs.obs_properties_add_path(p, "root", "Clips folder (empty = OBS recording path)", obs.OBS_PATH_DIRECTORY, nil, nil)
     obs.obs_properties_add_path(p, "sound", "Sound when you press the hotkey (.wav, empty = none)", obs.OBS_PATH_FILE, "WAV files (*.wav)", "C:/Windows/Media")
     obs.obs_properties_add_path(p, "saved_sound", "Sound when the clip is fully saved (.wav, empty = none)", obs.OBS_PATH_FILE, "WAV files (*.wav)", "C:/Windows/Media")
+    obs.obs_properties_add_int(p, "press_delay", "Press sound delay (ms, keeps it out of the clip)", 0, 2000, 50)
     return p
 end
 
@@ -615,12 +636,14 @@ function script_defaults(settings)
     obs.obs_data_set_default_string(settings, "root", "")
     obs.obs_data_set_default_string(settings, "sound", default_sound("felt-piano-press.wav", "C:/Windows/Media/Speech On.wav"))
     obs.obs_data_set_default_string(settings, "saved_sound", default_sound("felt-piano-saved.wav", "C:/Windows/Media/ding.wav"))
+    obs.obs_data_set_default_int(settings, "press_delay", 300)
 end
 
 function script_update(settings)
     root_setting = obs.obs_data_get_string(settings, "root") or ""
     sound = obs.obs_data_get_string(settings, "sound")
     saved_sound = obs.obs_data_get_string(settings, "saved_sound")
+    press_delay_ms = obs.obs_data_get_int(settings, "press_delay")
     print("[clip-folders] sounds: press=" .. (sound ~= "" and sound or "(none)") .. "  saved=" .. (saved_sound ~= "" and saved_sound or "(none)"))
     save_key_text = obs.obs_data_get_string(settings, "save_key") or ""
     show_key_text = obs.obs_data_get_string(settings, "show_key") or ""
