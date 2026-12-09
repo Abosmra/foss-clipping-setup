@@ -81,13 +81,13 @@ The script in the next step keeps Display Capture on your main monitor automatic
 
 ### 6. Add the clipping script
 
-The script makes the save hotkey put clips into per-game folders, plays a sound right after you press it (0.3 s later, so the sound itself isn't recorded into the clip) and a second one once the clip is fully saved, makes `Alt` + `Z` show/hide OBS, keeps the replay buffer on, hides the tray icon, keeps capture on your main monitor, and moves full recordings (the Start Recording button) into the game's folder too.
+The script makes the save hotkey put clips into per-game folders, plays a sound right after you press it (0.15 s later, so the sound itself isn't recorded into the clip) and a second one once the clip is fully saved, makes `Alt` + `Z` show/hide OBS, keeps the replay buffer on, hides the tray icon, keeps capture on your main monitor, and moves full recordings (the Start Recording button) into the game's folder too.
 
 1. Copy the whole script below, open Notepad, and paste.
 2. **File → Save As**: set "Save as type" to **All files**, name it `clip-folders.lua`, and save it somewhere permanent, e.g. your Documents folder.
 3. In OBS: **Tools → Scripts → +** → pick `clip-folders.lua`.
 4. **Recommended: the felt piano sounds.** Download [felt-piano-press.wav](https://github.com/Abosmra/foss-clipping-setup/raw/main/sounds/felt-piano-press.wav) and [felt-piano-saved.wav](https://github.com/Abosmra/foss-clipping-setup/raw/main/sounds/felt-piano-saved.wav) and save them **in the same folder as `clip-folders.lua`**. The script uses them automatically, no settings needed (if OBS was already open, click the ⟳ reload button in Tools → Scripts). Press plays one soft F note; saved rolls a gentle C major chord after it, so the pair sounds like *got it… done*. They're quiet, warm and free to use (CC0). Without them, the script uses two Windows sounds.
-5. Optional, in the same window: change the hotkeys (type them, e.g. `F9`, `Shift+F9`, `Ctrl+Alt+C` or `Mouse4`), pick a different **Clips folder**, use any other `.wav` for the two sounds (leave either empty for silence), or change the **Press sound delay** (default 300 ms; lower feels snappier, but below about 250 ms the sound can end up at the very end of your clip). Left empty, the clips folder is your Recording Path.
+5. Optional, in the same window: change the hotkeys (type them, e.g. `F9`, `Shift+F9`, `Ctrl+Alt+C` or `Mouse4`), pick a different **Clips folder**, use any other `.wav` for the two sounds (leave either empty for silence), or change the **Press sound delay** (default 150 ms; in testing the sound only ended up in clips below about 50 ms, so don't go lower than that). Left empty, the clips folder is your Recording Path.
 
 <details>
 <summary><b>clip-folders.lua</b> (click to expand)</summary>
@@ -202,7 +202,7 @@ end
 -- still playing, wait for it to finish instead of cutting it off.
 local press_pending = false -- the press sound is scheduled but hasn't played yet
 local saved_waiting = false -- the clip finished saving before the press sound played
-local press_delay_ms = 300  -- delay so the press sound lands after the clip's cut-off point
+local press_delay_ms = 150  -- delay so the press sound lands after the clip's cut-off point
 
 local function play_saved_now()
     obs.timer_remove(play_saved_now)
@@ -636,7 +636,7 @@ function script_defaults(settings)
     obs.obs_data_set_default_string(settings, "root", "")
     obs.obs_data_set_default_string(settings, "sound", default_sound("felt-piano-press.wav", "C:/Windows/Media/Speech On.wav"))
     obs.obs_data_set_default_string(settings, "saved_sound", default_sound("felt-piano-saved.wav", "C:/Windows/Media/ding.wav"))
-    obs.obs_data_set_default_int(settings, "press_delay", 300)
+    obs.obs_data_set_default_int(settings, "press_delay", 150)
 end
 
 function script_update(settings)
