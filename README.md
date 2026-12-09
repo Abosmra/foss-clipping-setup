@@ -81,12 +81,13 @@ The script in the next step keeps Display Capture on your main monitor automatic
 
 ### 6. Add the clipping script
 
-The script makes the save hotkey put clips into per-game folders, plays a chime the instant you press it and a short ding once the clip is fully saved, makes `Alt` + `Z` show/hide OBS, keeps the replay buffer on, hides the tray icon, keeps capture on your main monitor, and moves full recordings (the Start Recording button) into the game's folder too.
+The script makes the save hotkey put clips into per-game folders, plays a sound the instant you press it and a second one once the clip is fully saved, makes `Alt` + `Z` show/hide OBS, keeps the replay buffer on, hides the tray icon, keeps capture on your main monitor, and moves full recordings (the Start Recording button) into the game's folder too.
 
 1. Copy the whole script below, open Notepad, and paste.
 2. **File → Save As**: set "Save as type" to **All files**, name it `clip-folders.lua`, and save it somewhere permanent, e.g. your Documents folder.
 3. In OBS: **Tools → Scripts → +** → pick `clip-folders.lua`.
-4. Optional, in the same window: change the hotkeys (type them, e.g. `F9`, `Shift+F9`, `Ctrl+Alt+C` or `Mouse4`), pick a different **Clips folder**, or change the two sounds (one when you press the hotkey, one when the clip is fully saved; leave either empty for silence). Left empty, the clips folder is your Recording Path.
+4. **Recommended: the felt piano sounds.** Download [felt-piano-press.wav](https://github.com/Abosmra/foss-clipping-setup/raw/main/sounds/felt-piano-press.wav) and [felt-piano-saved.wav](https://github.com/Abosmra/foss-clipping-setup/raw/main/sounds/felt-piano-saved.wav) into the same folder as the script. In the script settings, pick `felt-piano-press.wav` for **Sound when you press the hotkey** and `felt-piano-saved.wav` for **Sound when the clip is fully saved**. Press plays one soft F note; saved rolls a gentle C major chord after it, so the pair sounds like *got it… done*. They're quiet, warm and made for this setup (free to use, CC0). Without them, the script uses two Windows sounds.
+5. Optional, in the same window: change the hotkeys (type them, e.g. `F9`, `Shift+F9`, `Ctrl+Alt+C` or `Mouse4`), pick a different **Clips folder**, or use any other `.wav` for the two sounds (leave either empty for silence). Left empty, the clips folder is your Recording Path.
 
 <details>
 <summary><b>clip-folders.lua</b> (click to expand)</summary>
@@ -649,7 +650,7 @@ $f="$([Environment]::GetFolderPath('Startup'))\OBS Clipping.lnk"; if (Test-Path 
 ```
 ### 8. Test it
 
-Restart OBS (or your PC), play anything fullscreen for a bit, press `F9`. You should hear the chime, and a clip should appear in `<clips folder>\<Game name>\`.
+Restart OBS (or your PC), play anything fullscreen for a bit, press `F9`. You should hear the press sound, then the saved sound, and a clip should appear in `<clips folder>\<Game name>\`.
 
 To close OBS completely: `Alt` + `Z` → File → Exit.
 
