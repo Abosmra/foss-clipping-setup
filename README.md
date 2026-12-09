@@ -81,7 +81,7 @@ The script in the next step keeps Display Capture on your main monitor automatic
 
 ### 6. Add the clipping script
 
-The script makes the save hotkey put clips into per-game folders, plays the chime, makes `Alt` + `Z` show/hide OBS, keeps the replay buffer on, hides the tray icon, keeps capture on your main monitor, and moves full recordings (the Start Recording button) into the game's folder too.
+The script makes the save hotkey put clips into per-game folders, plays a chime the instant you press it (the clip finishes saving in the background), makes `Alt` + `Z` show/hide OBS, keeps the replay buffer on, hides the tray icon, keeps capture on your main monitor, and moves full recordings (the Start Recording button) into the game's folder too.
 
 1. Copy the whole script below, open Notepad, and paste.
 2. **File → Save As**: set "Save as type" to **All files**, name it `clip-folders.lua`, and save it somewhere permanent, e.g. your Documents folder.
@@ -423,6 +423,7 @@ local function save_clip()
     local rb = obs.obs_frontend_get_replay_buffer_output()
     if rb == nil then return end
     if not obs.obs_output_active(rb) then obs.obs_output_release(rb); return end
+    play_sound() -- chime the instant the key is pressed; the file is written in the background
     local game = current_game()
     local dir = clips_root():gsub("[\\/]+$", "") .. "/" .. game
     obs.os_mkdirs(dir)
@@ -464,7 +465,7 @@ local function on_event(event)
         return
     end
     if event ~= obs.OBS_FRONTEND_EVENT_REPLAY_BUFFER_SAVED then return end
-    play_sound()
+    if not pending_dir then play_sound() end -- saved some other way: chime now (our hotkey already chimed)
     local src = last_replay_path()
     if not src or src == "" then return end
     if pending_dir and src:gsub("\\", "/"):sub(1, #pending_dir + 1):lower() == (pending_dir .. "/"):lower() then
